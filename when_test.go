@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+func BenchmarkWhen(b *testing.B) {
+	rule := When(true, func(*int) error { return nil })
+	for b.Loop() {
+		if err := rule(nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestWhen(t *testing.T) {
 	fail := func(*int) error { return fmt.Errorf("nope") }
 	if err := When(false, fail)(nil); err != nil {

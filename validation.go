@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 )
@@ -73,10 +74,14 @@ func (r Rules) Validate() error {
 	return errs
 }
 
-// Validate decodes the JSON body of r into T and runs T's Rules method.
+// Validate unmarshals the JSON body of r into T and runs T's Rules method.
 func Validate[T any](r *http.Request) (T, error) {
 	var body T
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	buf, err := io.ReadAll(r.Body)
+	if err != nil {
+		return body, err
+	}
+	if err = json.Unmarshal(buf, &body); err != nil {
 		var unmarshalErr *json.UnmarshalTypeError
 		if errors.As(err, &unmarshalErr) {
 			return body, fmt.Errorf(
@@ -92,7 +97,7 @@ func Validate[T any](r *http.Request) (T, error) {
 	if !ok {
 		return body, fmt.Errorf("%T has no Rules method", body)
 	}
-	err := ruled.Rules().Validate()
+	err = ruled.Rules().Validate()
 	return body, err
 }
 
