@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/Devon-Henry/go-validation"
-	vstrings "github.com/Devon-Henry/go-validation/strings"
+	"github.com/Devon-Henry/go-validation/vstrings"
 )
 
 type helloBody struct {

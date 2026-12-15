@@ -1,9 +1,9 @@
-package strings
+package vstrings
 
 import (
 	"fmt"
 	"strconv"
-	stdstrings "strings"
+	"strings"
 	"unicode/utf8"
 
 	"uuid"
@@ -112,6 +112,6 @@ func Contains(allowed []string) StringRule {
 		if slices.Contains(allowed, text(value)) {
 			return nil
 		}
-		return fmt.Errorf("must be one of %s", stdstrings.Join(allowed, ", "))
+		return fmt.Errorf("must be one of %s", strings.Join(allowed, ", "))
 	}
 }

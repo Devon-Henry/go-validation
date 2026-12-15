@@ -1,4 +1,4 @@
-package strings
+package vstrings
 
 import (
 	"errors"

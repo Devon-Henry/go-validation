@@ -11,7 +11,7 @@ import (
     "github.com/Devon-Henry/go-validation"
     "github.com/Devon-Henry/go-validation/bools"
     "github.com/Devon-Henry/go-validation/ints"
-    "github.com/Devon-Henry/go-validation/strings"
+    "github.com/Devon-Henry/go-validation/vstrings"
 )
 ```
 
@@ -28,7 +28,7 @@ type CreateUser struct {
 
 func (u *CreateUser) Rules() validation.Rules {
     return validation.For(u,
-        strings.Field("email", &u.Email, strings.Required, strings.MaxLength(255)),
+        vstrings.Field("email", &u.Email, vstrings.Required, vstrings.MaxLength(255)),
         ints.Field("age", &u.Age, ints.Required, ints.Min(18), ints.Max(120)),
         bools.Field("admin", &u.Admin, bools.Required),
     )
@@ -59,8 +59,8 @@ type Profile struct {
 
 func (p *Profile) Rules() validation.Rules {
     return validation.For(p,
-        strings.Field("name", &p.Name, strings.Required),
-        strings.Field("address.city", &p.Address.City, strings.Required, strings.MaxLength(100)),
+        vstrings.Field("name", &p.Name, vstrings.Required),
+        vstrings.Field("address.city", &p.Address.City, vstrings.Required, vstrings.MaxLength(100)),
     )
 }
 ```
@@ -76,8 +76,8 @@ type Login struct {
 
 func (l *Login) Rules() validation.Rules {
     return validation.For(l,
-        strings.Field("email", &l.Email, strings.Required),
-        strings.Field("password", &l.Password, validation.When(!l.SSO, strings.Required)),
+        vstrings.Field("email", &l.Email, vstrings.Required),
+        vstrings.Field("password", &l.Password, validation.When(!l.SSO, vstrings.Required)),
     )
 }
 ```
@@ -92,12 +92,12 @@ Path values are strings. `Path` reads one parameter and runs the string rules yo
 
 ```go
 func getOrg(w http.ResponseWriter, r *http.Request) {
-    orgID, err := validation.Path(r, "orgID", strings.Required, strings.IsUUID)
+    orgID, err := validation.Path(r, "orgID", vstrings.Required, vstrings.IsUUID)
     if err != nil {
         http.Error(w, err.Error(), http.StatusUnprocessableEntity)
         return
     }
-    id, _ := uuid.Parse(orgID) // strings.IsUUID already accepted this value
+    id, _ := uuid.Parse(orgID) // vstrings.IsUUID already accepted this value
     
 }
 ```
@@ -110,12 +110,12 @@ Query parameters are strings too. `Query` checks one parameter at a time.
 
 ```go
 func listUsers(w http.ResponseWriter, r *http.Request) {
-    raw, err := validation.Query(r, "limit", strings.Required, strings.IsInt)
+    raw, err := validation.Query(r, "limit", vstrings.Required, vstrings.IsInt)
     if err != nil {
         http.Error(w, err.Error(), http.StatusUnprocessableEntity)
         return
     }
-    limit, _ := strconv.Atoi(raw) // strings.IsInt already accepted this value
+    limit, _ := strconv.Atoi(raw) // vstrings.IsInt already accepted this value
     
 }
 ```
@@ -145,10 +145,10 @@ if errors.As(err, &errs) {
 
 String fields, and every path or query value:
 
-- `strings.Required`
-- `strings.MinLength(n)`, `strings.MaxLength(n)`, counted in characters
-- `strings.Contains([]string{"admin", "member"})`
-- `strings.IsInt`, `strings.IsFloat`, `strings.IsUUID`
+- `vstrings.Required`
+- `vstrings.MinLength(n)`, `vstrings.MaxLength(n)`, counted in characters
+- `vstrings.Contains([]string{"admin", "member"})`
+- `vstrings.IsInt`, `vstrings.IsFloat`, `vstrings.IsUUID`
 
 Int fields:
 
@@ -160,21 +160,23 @@ Bool fields:
 
 ## Your own rules
 
-A rule is a function. `strings.StringRule` is `func(*string) error`, `ints.IntRule` is `func(*int) error`, and `bools.BoolRule` is `func(*bool) error`. `Path` and `Query` take `func(*string) error`, the same signature as `StringRule`.
+A rule is a function with signature `func(*string) error`, `func(*int) error`, and `func(*bool) error`.
+
+Path and Query only accept string rules.
 
 Anything with that signature can sit next to the built-in rules:
 
 ```go
 func IsEmail(value *string) error {
-    if value == nil || !stdstrings.Contains(*value, "@") {
+    if value == nil || !strings.Contains(*value, "@") {
         return errors.New("must be an email")
     }
     return nil
 }
 
-strings.Field("email", &u.Email, strings.Required, IsEmail)
+vstrings.Field("email", &u.Email, vstrings.Required, IsEmail)
 
-email, err := validation.Query(r, "email", strings.Required, IsEmail)
+email, err := validation.Query(r, "email", vstrings.Required, IsEmail)
 ```
 
-`stdstrings` is the standard library `strings` package, imported under another name so it does not clash with this package. Return an `error` for a failure and `nil` when the value is fine. The field or parameter name is added for you.
+`strings` here is the standard library package. Return an `error` for a failure and `nil` when the value is fine. The field or parameter name is added for you.
