@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -93,11 +94,11 @@ func Validate[T any](r *http.Request) (T, error) {
 		}
 		return body, err
 	}
-	ruled, ok := any(&body).(interface{ Rules() Rules })
+	ruled, ok := any(&body).(interface{ Rules(ctx context.Context) Rules })
 	if !ok {
 		return body, fmt.Errorf("%T has no Rules method", body)
 	}
-	err = ruled.Rules().Validate()
+	err = ruled.Rules(r.Context()).Validate()
 	return body, err
 }
 

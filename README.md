@@ -17,7 +17,7 @@ import (
 
 ## Body
 
-Add a `Rules` method to the request struct. `Validate` decodes the JSON body into that type, then runs the method.
+Add a `Rules(context.Context)` method to the request struct. `Validate` decodes the JSON body into that type, then calls the method with `r.Context()`. Name the parameter `_` when the rules do not use it. `context` is the standard library package.
 
 ```go
 type CreateUser struct {
@@ -26,9 +26,9 @@ type CreateUser struct {
     Admin bool   `json:"admin"`
 }
 
-func (u *CreateUser) Rules() validation.Rules {
+func (u *CreateUser) Rules(_ context.Context) validation.Rules {
     return validation.For(u,
-        vstrings.Field("email", &u.Email, vstrings.Required, vstrings.MaxLength(255)),
+        vstrings.Field("email", &u.Email, vstrings.Required, vstrings.IsEmail, vstrings.MaxLength(255)),
         ints.Field("age", &u.Age, ints.Required, ints.Min(18), ints.Max(120)),
         bools.Field("admin", &u.Admin, bools.Required),
     )
@@ -57,7 +57,7 @@ type Profile struct {
     } `json:"address"`
 }
 
-func (p *Profile) Rules() validation.Rules {
+func (p *Profile) Rules(_ context.Context) validation.Rules {
     return validation.For(p,
         vstrings.Field("name", &p.Name, vstrings.Required),
         vstrings.Field("address.city", &p.Address.City, vstrings.Required, vstrings.MaxLength(100)),
@@ -74,9 +74,9 @@ type Login struct {
     SSO      bool   `json:"sso"`
 }
 
-func (l *Login) Rules() validation.Rules {
+func (l *Login) Rules(_ context.Context) validation.Rules {
     return validation.For(l,
-        vstrings.Field("email", &l.Email, vstrings.Required),
+        vstrings.Field("email", &l.Email, vstrings.Required, vstrings.IsEmail),
         vstrings.Field("password", &l.Password, validation.When(!l.SSO, vstrings.Required)),
     )
 }
@@ -85,6 +85,41 @@ func (l *Login) Rules() validation.Rules {
 With `"sso": true`, an empty password is allowed. With `"sso": false`, password is required.
 
 `Required` rejects the zero value: an empty string, `0`, or `false`. A nil pointer is also empty.
+
+## Context
+
+The context on `Rules` is the request context. A rule can close over it and query a database or call another service. The rule function stays `func(*string) error`, `func(*int) error`, or `func(*bool) error`.
+
+```go
+func (u *CreateUser) Rules(ctx context.Context) validation.Rules {
+    return validation.For(u,
+        vstrings.Field("email", &u.Email, vstrings.Required, vstrings.IsEmail, emailFree(ctx)),
+    )
+}
+
+func emailFree(ctx context.Context) vstrings.StringRule {
+    return func(value *string) error {
+        taken, err := users.EmailTaken(ctx, *value)
+        if err != nil {
+            return err
+        }
+        if taken {
+            return errors.New("is already registered")
+        }
+        return nil
+    }
+}
+```
+
+`Query` and `Path` take their rules as arguments. Close over `r.Context()` at the call site:
+
+```go
+email, err := validation.Query(r, "email", vstrings.Required, vstrings.IsEmail, emailFree(r.Context()))
+```
+
+An error from the query is recorded on that field, the same as any other failed rule.
+
+A rule that queries a database or calls another service runs inside validation. The request waits for that call, and the call ends when the request context is cancelled. Length, range, and format rules stay in process. Reach out when the check needs data that is not on the request, such as whether an email is already registered.
 
 ## Path
 
@@ -148,6 +183,7 @@ String fields, and every path or query value:
 - `vstrings.Required`
 - `vstrings.MinLength(n)`, `vstrings.MaxLength(n)`, counted in characters
 - `vstrings.Contains([]string{"admin", "member"})`
+- `vstrings.IsEmail`
 - `vstrings.IsInt`, `vstrings.IsFloat`, `vstrings.IsUUID`
 
 Int fields:
@@ -160,23 +196,23 @@ Bool fields:
 
 ## Your own rules
 
-A rule is a function with signature `func(*string) error`, `func(*int) error`, and `func(*bool) error`.
+A rule is a function with signature `func(*string) error`, `func(*int) error`, or `func(*bool) error`.
 
 Path and Query only accept string rules.
 
-Anything with that signature can sit next to the built-in rules:
+Anything with that signature can sit next to the built-in rules. Close over the context from `Rules` or from `r.Context()` when the check needs the request. See [Context](#context).
 
 ```go
-func IsEmail(value *string) error {
-    if value == nil || !strings.Contains(*value, "@") {
-        return errors.New("must be an email")
+func BlockedDomain(value *string) error {
+    if value == nil || strings.HasSuffix(*value, "@blocked.test") {
+        return errors.New("must use a different domain")
     }
     return nil
 }
 
-vstrings.Field("email", &u.Email, vstrings.Required, IsEmail)
+vstrings.Field("email", &u.Email, vstrings.Required, vstrings.IsEmail, BlockedDomain)
 
-email, err := validation.Query(r, "email", vstrings.Required, IsEmail)
+email, err := validation.Query(r, "email", vstrings.Required, vstrings.IsEmail, BlockedDomain)
 ```
 
 `strings` here is the standard library package. Return an `error` for a failure and `nil` when the value is fine. The field or parameter name is added for you.

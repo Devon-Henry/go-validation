@@ -1,6 +1,7 @@
 package validation_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +16,7 @@ type helloBody struct {
 	Input string `json:"input"`
 }
 
-func (h *helloBody) Rules() validation.Rules {
+func (h *helloBody) Rules(context.Context) validation.Rules {
 	return validation.For(h,
 		vstrings.Field("input", &h.Input, vstrings.Required, vstrings.MaxLength(255)),
 	)

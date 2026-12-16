@@ -2,6 +2,7 @@ package vstrings
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -114,4 +115,11 @@ func Contains(allowed []string) StringRule {
 		}
 		return fmt.Errorf("must be one of %s", strings.Join(allowed, ", "))
 	}
+}
+
+func IsEmail(value *string) error {
+	if !regexp.MustCompile(`^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9.-]+$`).MatchString(*value) {
+		return fmt.Errorf("must be a valid email address")
+	}
+	return nil
 }
